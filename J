@@ -1,0 +1,199 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local localPlayer = Players.LocalPlayer
+
+-- ==========================================
+-- CONFIGURAÇÕES DE COR DO ESP (VISUAL)
+-- ==========================================
+local COLOR_HIGH = Color3.fromRGB(0, 162, 255)   -- Azul (Vida Cheia/Alta)
+local COLOR_MID  = Color3.fromRGB(255, 165, 0)   -- Laranja (Vida Média)
+local COLOR_DEAD = Color3.fromRGB(0, 0, 0)       -- Preto (Morto/Sem Vida)
+
+-- ==========================================
+-- SISTEMA DE NOTIFICAÇÃO PERSONALIZADA
+-- ==========================================
+local notifGui = Instance.new("ScreenGui")
+notifGui.Name = "CustomNotifGui"
+notifGui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+local notifContainer = Instance.new("Frame")
+notifContainer.Name = "NotifContainer"
+notifContainer.Size = UDim2.new(0, 250, 0, 300) -- Area de empilhamento
+notifContainer.Position = UDim2.new(1, -260, 1, -310) -- Posição: Canto inferior direito, um pouco acima do chat
+notifContainer.BackgroundTransparency = 1
+notifContainer.Parent = notifGui
+
+-- Gerenciador de lista para empilhar notificações automaticamente
+local uiList = Instance.new("UIListLayout")
+uiList.Parent = notifContainer
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.VerticalAlignment = Enum.VerticalAlignment.Bottom -- Novas notifs ficam embaixo
+uiList.Padding = UDim.new(0, 5) -- Espaço entre notifs
+
+-- Função para criar a notificação visual
+local function Notify(tituloText, mensagemText)
+    local notifFrame = Instance.new("Frame")
+    notifFrame.Size = UDim2.new(1, 0, 0, 60)
+    notifFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20) -- Fundo quase preto
+    notifFrame.BorderSizePixel = 0
+    notifFrame.BackgroundTransparency = 0.2
+    notifFrame.LayoutOrder = os.time() -- Para ordenação
+
+    -- Borda colorida lateral para estilo
+    local borderLine = Instance.new("Frame")
+    borderLine.Size = UDim2.new(0, 4, 1, 0)
+    borderLine.Position = UDim2.new(0, 0, 0, 0)
+    borderLine.BorderSizePixel = 0
+    borderLine.Parent = notifFrame
+
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(1, -10, 0, 20)
+    titleLabel.Position = UDim2.new(0, 8, 0, 8)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Font = Enum.Font.SourceSansBold
+    titleLabel.TextSize = 16
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.Parent = notifFrame
+
+    local msgLabel = Instance.new("TextLabel")
+    msgLabel.Size = UDim2.new(1, -10, 0, 20)
+    msgLabel.Position = UDim2.new(0, 8, 0, 28)
+    msgLabel.BackgroundTransparency = 1
+    msgLabel.Font = Enum.Font.SourceSans
+    msgLabel.TextSize = 14
+    msgLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+    msgLabel.TextXAlignment = Enum.TextXAlignment.Left
+    msgLabel.Parent = notifFrame
+
+    -- Configuração específica (Entrou vs Saiu)
+    if tituloText == "Entrou no Servidor" then
+        borderLine.BackgroundColor3 = Color3.fromRGB(0, 255, 0) -- Verde para entrada
+        titleLabel.TextColor3 = Color3.fromRGB(0, 255, 100)
+    else
+        borderLine.BackgroundColor3 = Color3.fromRGB(255, 0, 0) -- Vermelho para saída
+        titleLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
+    end
+    
+    titleLabel.Text = tituloText
+    msgLabel.Text = mensagemText
+
+    -- Adicionar cantos arredondados (para estilo)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 4)
+    corner.Parent = notifFrame
+
+    notifFrame.Parent = notifContainer
+
+    -- Animação de entrada (Fade-in e mover)
+    notifFrame.BackgroundTransparency = 1
+    local tInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    game:GetService("TweenService"):Create(notifFrame, tInfo, {BackgroundTransparency = 0.2}):Play()
+
+    -- Remover automaticamente após 5 segundos com animação
+    task.wait(5)
+    local tOutInfo = TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.In)
+    game:GetService("TweenService"):Create(notifFrame, tOutInfo, {BackgroundTransparency = 1, Size = UDim2.new(1,0,0,0)}):Play()
+    task.wait(0.5) -- Esperar a animação acabar
+    notifFrame:Destroy()
+end
+
+-- ==========================================
+-- SISTEMA ESP (Highlight e Billboard)
+-- ==========================================
+local function GetHealthData(char)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then 
+        return COLOR_DEAD, 0, 100 
+    end
+    
+    local percent = hum.Health / hum.MaxHealth
+    if percent > 0.7 then return COLOR_HIGH, math.floor(hum.Health), math.floor(hum.MaxHealth)
+    elseif percent > 0.3 then return COLOR_MID, math.floor(hum.Health), math.floor(hum.MaxHealth)
+    else return COLOR_DEAD, math.floor(hum.Health), math.floor(hum.MaxHealth) end
+end
+
+local function CreateESPLabel(head)
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "ESP_UI"
+    billboard.Adornee = head
+    billboard.Size = UDim2.new(0, 200, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = head
+    
+    local label = Instance.new("TextLabel")
+    label.Name = "InfoLabel"
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.Font = Enum.Font.SourceSansBold -- Fonte clara para leitura
+    label.TextSize = 16
+    label.TextStrokeTransparency = 0 -- Borda preta no texto
+    label.Parent = billboard
+    
+    return label
+end
+
+-- Loop principal de atualização
+RunService.Heartbeat:Connect(function()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer and plr.Character then
+            local char = plr.Character
+            local head = char:FindFirstChild("Head")
+            local root = char:FindFirstChild("HumanoidRootPart")
+            
+            if head and root then
+                -- 1. Highlight (Cor do corpo)
+                local highlight = char:FindFirstChild("PlayerHighlight") or Instance.new("Highlight")
+                if not highlight.Parent then
+                    highlight.Name = "PlayerHighlight"
+                    highlight.FillTransparency = 0.5
+                    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    highlight.Parent = char
+                end
+                
+                -- 2. Billboard (Texto acima da cabeça)
+                local ui = head:FindFirstChild("ESP_UI")
+                local label = ui and ui:FindFirstChild("InfoLabel") or CreateESPLabel(head)
+                
+                -- Dados em tempo real
+                local color, health, maxHealth = GetHealthData(char)
+                
+                -- Distância real para o player
+                local currentDist = 0
+                if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    currentDist = math.floor((root.Position - localPlayer.Character.HumanoidRootPart.Position).Magnitude)
+                end
+                
+                -- Aplicar Visuais
+                highlight.FillColor = color
+                highlight.OutlineColor = Color3.new(color.R * 0.5, color.G * 0.5, color.B * 0.5) -- Borda mais escura
+                
+                -- Texto: Nome, Vida (Azul/Laranja/Preto), Distância e 16 fixo
+                label.Text = string.format("%s\nVida: %d/%d\nDist: %dm | 16", plr.Name, health, maxHealth, currentDist)
+                label.TextColor3 = color
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- EVENTOS DE NOTIFICAÇÃO (CHAMADA)
+-- ==========================================
+Players.PlayerAdded:Connect(function(plr)
+    Notify("Entrou no Servidor", plr.Name .. " entrou")
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    Notify("Saiu do Servidor", plr.Name .. " saiu")
+end)
+
+-- Notificação inicial para quem já está no servidor
+task.spawn(function()
+    task.wait(1) -- Pequeno atraso para não poluir ao carregar
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= localPlayer then
+            Notify("Jogador Ativo", plr.Name .. " está no jogo")
+        end
+    end
+end)
